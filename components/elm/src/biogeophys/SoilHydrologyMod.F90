@@ -1775,11 +1775,14 @@ contains
 
        end do
 
+      end if ! use_ats_hydro
+
        do fc = 1, num_hydrologyc
           c = filter_hydrologyc(fc)
 
           ! Sub-surface runoff and drainage
 
+         if (.not.use_ats_hydro) &
           qflx_drain(c) = qflx_rsub_sat(c) + rsub_top(c)
 
           ! Set imbalance for snow capping
@@ -1804,7 +1807,10 @@ contains
        ! assigning qflx_drain, which we definitely want to be zero for
        ! ATS)?  If qflx_snwcp_liq is nonzero, it is never assigned to
        ! qflx_qrgwl which may go into mass balance?
-       end if ! use_ats_hydro
+       ! FMY: (1) certainly, better to move 'end if' 2 blocks above
+       !      (2) Also qflx_qrgwl will NOT never initialized,
+       !         if skip all this subroutine call in HydrologyDrainage()
+       !end if ! use_ats_hydro
        
      end associate
 
