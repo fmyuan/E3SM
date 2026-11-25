@@ -87,6 +87,23 @@ _TESTS = {
             )
         },
 
+    "e3sm_land_mytests2" : {
+        "share" : False,
+        "time"  : "0:45:00",
+        "tests" : (
+            # 4 elm-ats tests
+            "SMS_Ly2_P1x1_D.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_oakharbor_column",
+            "SMS_Ly2_P1x1.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_oakharbor_transect",
+            "SMS_Ly2.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_tempest_transect",
+            #"ERS_Ly10.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_coweeta", #NOT YET
+            # 4 very basic tests of ELM.
+            "SMS_Ly1.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_ICB1850CNPRDCTCBCxcol",
+            "SMS_Ly2_P1x1.1x1_smallvilleIA.IELMCNCROP.elm-per_crop",
+            "SMS_Ly2_P1x1_D.1x1_smallvilleIA.IELMCNCROP.elm-lulcc_sville",
+            "ERS_Ld365.ELM_USRDAT.I1850CNPRDCTCBC.elm-usrdat_I1850CNPRDCTCBC42sites"
+            )
+        },
+
     "e3sm_land_developer" : {
         "share" : True,
         "time"  : "0:45:00",
