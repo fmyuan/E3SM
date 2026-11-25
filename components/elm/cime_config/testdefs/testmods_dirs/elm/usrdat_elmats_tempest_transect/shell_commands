@@ -1,0 +1,9 @@
+./xmlchange LND_DOMAIN_FILE=domain.lnd.110x1pt_US-GC_TransTEMPEST_c20230901.nc
+./xmlchange ATM_DOMAIN_FILE=domain.lnd.110x1pt_US-GC_TransTEMPEST_c20230901.nc
+./xmlchange LND_DOMAIN_PATH="\$DIN_LOC_ROOT/share/domains/domain.clm"
+./xmlchange ATM_DOMAIN_PATH="\$DIN_LOC_ROOT/share/domains/domain.clm"
+./xmlchange ELM_USRDAT_NAME=110x1pt_tempest
+./xmlchange NTASKS=5
+./xmlchange NTHRDS=1
+./xmlchange ELM_CONFIG_OPTS="-phys elm -cppdefs ' -DMODAL_AER -DCPL_BYPASS'"
+./xmlchange ATM_NCPL=8

@@ -3,8 +3,7 @@
 ./xmlchange LND_DOMAIN_PATH="\$DIN_LOC_ROOT/share/domains/domain.clm"
 ./xmlchange ATM_DOMAIN_PATH="\$DIN_LOC_ROOT/share/domains/domain.clm"
 
-# the following may be used to test HUM_HOL relevant codes
-# ./xmlchange ELM_CONFIG_OPTS="-phys elm -phys elm -cppdefs ' -DMODAL_AER -DHUM_HOL -DCPL_BYPASS'"
-./xmlchange ELM_CONFIG_OPTS="-phys elm -phys elm -cppdefs ' -DMODAL_AER -DMARSH -DCPL_BYPASS'"
+# appending -DCPL_BYPASS to CPPDEFS.
+./xmlchange ELM_CONFIG_OPTS="-phys elm -cppdefs ' -DMODAL_AER -DCPL_BYPASS'"
 ./xmlchange NTASKS=3
 ./xmlchange NTHRDS=1
