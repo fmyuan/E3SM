@@ -1,0 +1,9 @@
+./xmlchange LND_DOMAIN_FILE=domain.lnd.3x1pt_US-PIE_navy.nc
+./xmlchange ATM_DOMAIN_FILE=domain.lnd.3x1pt_US-PIE_navy.nc
+./xmlchange LND_DOMAIN_PATH="\$DIN_LOC_ROOT/share/domains/domain.clm"
+./xmlchange ATM_DOMAIN_PATH="\$DIN_LOC_ROOT/share/domains/domain.clm"
+
+# appending -DCPL_BYPASS to CPPDEFS.
+./xmlchange ELM_CONFIG_OPTS="-phys elm -cppdefs ' -DMODAL_AER -DCPL_BYPASS'"
+./xmlchange NTASKS=3
+./xmlchange NTHRDS=1
