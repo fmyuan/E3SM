@@ -297,8 +297,8 @@ contains
     allocate(this%column_index               (begg:endg)   )        ; this%column_index                  (:)   = 0
     ! col_gtoget/col_ztoget are sized to the gridcell count as a safe upper bound
     ! (ncols_needed <= endg-begg+1); only indices 1:ncols_needed are ever populated.
-    allocate(this%col_gtoget                 (begg:endg)   )        ; this%col_gtoget                    (:)   = 0
-    allocate(this%col_ztoget                 (begg:endg)   )        ; this%col_ztoget                    (:)   = 0
+    allocate(this%col_gtoget                 (1:endg-begg+1))       ; this%col_gtoget                    (:)   = 0
+    allocate(this%col_ztoget                 (1:endg-begg+1))       ; this%col_ztoget                    (:)   = 0
     !END DMR
 #endif
     allocate(this%forc_u_grc                    (begg:endg))        ; this%forc_u_grc                    (:)   = ival
