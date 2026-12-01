@@ -64,12 +64,12 @@ contains
     implicit none
     type(em_ats_type) :: this
 
-    this = EM_ATS_Create2(ats_inputdir, ats_inputfile, mpicom)
+    this = EM_ATS_Create2(ats_inputdir, ats_inputfile, mpicom, ats_verbosity)
     this%verbosity = ats_verbosity
   end subroutine EM_ATS_Create
 
   !------------------------------------------------------------------------
-  function EM_ATS_Create2(input_dir, input_file, mpi_comm)
+  function EM_ATS_Create2(input_dir, input_file, mpi_comm, verbosity)
     use elm_varctl, only : inst_suffix
     implicit none
     type(em_ats_type) :: EM_ATS_Create2
@@ -77,6 +77,7 @@ contains
     character(len=*), intent(in) :: input_dir
     character(len=*), intent(in) :: input_file
     integer, intent(in) :: mpi_comm
+    integer, intent(in) :: verbosity
     ! local variables
     character(kind=C_CHAR) :: c_input_file(len_trim(input_dir)+len_trim(input_file)+2)
     character(len=512) :: log_file
@@ -142,7 +143,7 @@ contains
     end do
     c_log_file(nlog+1) = C_NULL_CHAR
 
-    EM_ATS_Create2%ats = ats_create(mpi_comm, c_input_file, c_log_file)
+    EM_ATS_Create2%ats = ats_create(mpi_comm, c_input_file, c_log_file, int(verbosity, c_int))
     call ats_parse_parameter_list(EM_ATS_Create2%ats)
   end function EM_ATS_Create2
 
