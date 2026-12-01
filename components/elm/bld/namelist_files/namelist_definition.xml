@@ -2133,11 +2133,22 @@ topounit level. Based on the IM2 implementation from NGEE Arctic project.
 
 <entry id="ats_verbosity" type="integer" category="default_settings"
     group="elm_inparm"
-    valid_values="0,1,2"
+    valid_values="0,1,2,3,4"
     value="0">
-    Verbosity level for ELM-ATS coupling debug output (0=silent/default, 1=per-timestep
-    water balance summary, 2=per-field get/set diagnostics). Only has effect when
-    use_ats or use_ats_ic is true.
+    Verbosity level for ELM-ATS coupling. ELM output is written by the master task
+    to lnd.log; water balance warnings print at every level.
+    0: ELM warnings only, ATS verbosity low.
+    1: adds the water balance summary of each column with a warning; ATS medium.
+    2: adds the water balance summary of each column in ats_debug_columns; ATS high,
+    with ats_debug_columns added to ATS's surface flow debug cells.
+    3: adds all fields exchanged between ELM and ATS for ats_debug_columns; ATS high.
+    4: adds all per-cell ELM-ATS quantities for ats_debug_columns; ATS high.
+    Only has effect when use_ats or use_ats_ic is true.
+</entry>
+<entry id="ats_debug_columns" type="integer(100)" category="default_settings"
+    group="elm_inparm">
+    Columns to debug when ats_verbosity >= 2, as 1-based global ELM gridcell
+    indices (ATS surface cell GIDs + 1).
 </entry>
 
 <entry id="ats_inputdir" type="char*256" category="elm_ats"

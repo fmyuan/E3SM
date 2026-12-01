@@ -103,7 +103,7 @@ module controlMod
                         use_snicar_frc, use_snicar_ad, use_firn_percolation_and_compaction, &
                         use_extrasnowlayers, use_T_rho_dependent_snowthk, &
                         use_vancouver, use_mexicocity, use_noio, use_finetop_rad, &
-                        use_ats, use_ats_ic, use_ats_hydro, use_ats_any, ats_verbosity, pf_hmode
+                        use_ats, use_ats_ic, use_ats_hydro, use_ats_any, ats_verbosity, ats_debug_columns, pf_hmode
   !
   ! !PUBLIC TYPES:
   implicit none
@@ -370,7 +370,7 @@ contains
     namelist /elm_inparm/ use_elm_interface, use_elm_bgc, use_pflotran
 
     ! ats
-    namelist /elm_inparm/ use_ats, use_ats_ic, use_ats_hydro, ats_verbosity
+    namelist /elm_inparm/ use_ats, use_ats_ic, use_ats_hydro, ats_verbosity, ats_debug_columns
     namelist /elm_inparm/ use_dynroot
 
     namelist /elm_inparm/ use_var_soil_thick, use_lake_wat_storage
@@ -1094,6 +1094,7 @@ contains
     call mpi_bcast (use_ats_hydro, 1, MPI_LOGICAL, 0, mpicom, ier)
     call mpi_bcast (use_ats_any, 1, MPI_LOGICAL, 0, mpicom, ier)
     call mpi_bcast (ats_verbosity, 1, MPI_INTEGER, 0, mpicom, ier)
+    call mpi_bcast (ats_debug_columns, size(ats_debug_columns), MPI_INTEGER, 0, mpicom, ier)
 
     !cpl_bypass
      call mpi_bcast (metdata_type,   len(metdata_type),   MPI_CHARACTER, 0, mpicom, ier)

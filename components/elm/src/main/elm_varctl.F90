@@ -441,8 +441,18 @@ module elm_varctl
   logical, public :: use_ats        = .false.
   ! ATS for initial water condition only
   logical, public :: use_ats_ic     = .false.
-  ! ATS debug verbosity (0 = silent, 1 = summary diagnostics, 2 = per-field get/set traces)
+  ! ELM-ATS coupling verbosity, for ELM output to lnd.log and ATS's global
+  ! verbosity.  Water balance warnings print at every level.
+  !   0: ELM: warnings only                                      ATS: low
+  !   1: ELM: + water balance summary of each warning column     ATS: medium
+  !   2: ELM: + water balance summary of each debug column       ATS: high
+  !   3: ELM: + all ELM-ATS exchanged fields of debug columns    ATS: high
+  !   4: ELM: + all per-cell ELM-ATS quantities of debug columns ATS: high
   integer, public :: ats_verbosity  = 0
+  ! Debug columns for ats_verbosity >= 2, as 1-based global gridcell indices
+  ! (ATS surface cell GID + 1); entries <= 0 are unused.
+  integer, parameter, public :: max_ats_debug_columns = 100
+  integer, public :: ats_debug_columns(max_ats_debug_columns) = -1
   ! ATS provides per-timestep subsurface/surface hydrology coupling
   logical, public :: use_ats_hydro  = .false.
   ! ATS was actually taken through its Init() lifecycle (em_ats%Init() is

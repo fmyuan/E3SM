@@ -8,12 +8,15 @@ module ExternalModelATS_interface
 
   interface
     ! allocate, call constructor, and cast ptr to opaque ELM_ATSDriver_ptr
-    function ats_create(f_comm, input_filename, logfile_filename, verbosity) bind(C, name="ats_create")
+    function ats_create(f_comm, input_filename, logfile_filename, verbosity, &
+         n_debug_columns, debug_columns) bind(C, name="ats_create")
       import :: c_ptr, c_char, c_int
       integer(c_int) :: f_comm         ! MPI_Fint is equivalent to int in C
       character(kind=c_char), intent(in) :: input_filename(*)  ! null-terminated string
       character(kind=c_char), intent(in) :: logfile_filename(*)  ! null-terminated string
-      integer(c_int), value, intent(in) :: verbosity  ! ats_verbosity: 0 = ATS "low", >= 1 = ATS "high"
+      integer(c_int), value, intent(in) :: verbosity  ! ats_verbosity, sets ATS's global verbosity
+      integer(c_int), value, intent(in) :: n_debug_columns
+      integer(c_int), intent(in) :: debug_columns(*)  ! ATS surface cell GIDs (0-based)
       type(c_ptr) :: ats_create
     end function ats_create
 

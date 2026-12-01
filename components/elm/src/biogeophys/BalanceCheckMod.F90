@@ -377,53 +377,17 @@ contains
           endif
        end do
        
+       if (use_ats_hydro .or. use_ats_ic) then
+          call ATSColWaterBalanceReport(bounds, nstep, forc_rain_col, forc_snow_col, &
+               atm2lnd_vars, soilhydrology_vars)
+       else
+
        found = .false.
        do c = bounds%begc, bounds%endc
           if (abs(errh2o(c)) > 1.e-7_r8) then
              found = .true.
              indexc = c
           endif
-          if ((use_ats_hydro .or. use_ats_ic) .and. ats_verbosity >= 1 .and. col_pp%itype(c) .eq. istsoil) then
-             indexc = c
-             write(iulog,*)''
-             write(iulog,*)'ELM+ATS Water Balance Summary (column', c, ')'
-             write(iulog,*)'use_ats = ', use_ats, '; use_ats_ic = ', use_ats_ic
-             write(iulog,*)'============================================================'
-             write(iulog,*)'colum number               = ',col_pp%gridcell(indexc)
-             write(iulog,*)'nstep                      = ',nstep
-             write(iulog,*)'errh2o                     = ',errh2o(indexc)
-             write(iulog,*)'forc_rain                  = ',forc_rain_col(indexc)
-             write(iulog,*)'forc_snow                  = ',forc_snow_col(indexc)
-             write(iulog,*)'endwb                      = ',endwb(indexc)
-             write(iulog,*)'   h2ocan                  = ',col_ws%h2ocan(indexc)
-             write(iulog,*)'   h2osfc                  = ',col_ws%h2osfc(indexc)
-             write(iulog,*)'   h2osno                  = ',col_ws%h2osno(indexc)
-             write(iulog,*)'      snl                  = ',col_pp%snl(indexc)
-             write(iulog,*)'      frac_sno_eff         = ',col_ws%frac_sno_eff(indexc)
-             write(iulog,*)'   h2osoi_liq              = ',col_ws%h2osoi_liq_depth_intg(indexc)
-             write(iulog,*)'   h2osoi_ice              = ',col_ws%h2osoi_ice_depth_intg(indexc)
-             write(iulog,*)'   wa                      = ',soilhydrology_vars%wa_col(indexc)
-             write(iulog,*)'begwb                      = ',begwb(indexc)
-             write(iulog,*)'qflx_evap_tot              = ',qflx_evap_tot(indexc)
-             write(iulog,*)'qflx_irrig                 = ',qflx_irrig(indexc)
-             write(iulog,*)'qflx_surf_irrig_col        = ',qflx_surf_irrig_col(indexc)
-             write(iulog,*)'qflx_over_supply_col       = ',qflx_over_supply_col(indexc)
-             write(iulog,*)'qflx_supply                = ',atm2lnd_vars%supply_grc(g)
-             write(iulog,*)'qflx_surf                  = ',qflx_surf(indexc)
-             write(iulog,*)'qflx_h2osfc_surf           = ',qflx_h2osfc_surf(indexc)
-             write(iulog,*)'qflx_qrgwl                 = ',qflx_qrgwl(indexc)
-             write(iulog,*)'qflx_drain                 = ',qflx_drain(indexc)
-             write(iulog,*)'qflx_drain_perched         = ',qflx_drain_perched(indexc)
-             write(iulog,*)'qflx_flood                 = ',qflx_floodc(indexc)
-             write(iulog,*)'qflx_snwcp_ice             = ',qflx_snwcp_ice(indexc)
-             write(iulog,*)'qflx_glcice_melt           = ',qflx_glcice_melt(indexc)
-             write(iulog,*)'qflx_glcice_frz            = ',qflx_glcice_frz(indexc)
-             write(iulog,*)'qflx_lateral               = ',qflx_lateral(indexc)
-             write(iulog,*)'total_plant_stored_h2o_col = ',total_plant_stored_h2o_col(indexc)
-             write(iulog,*)'qflx_h2orof_drain          = ',qflx_h2orof_drain(indexc)
-             write(iulog,*)'qflx_ice_runoff_xs          = ',qflx_ice_runoff_xs(indexc)
-             write(iulog,*)'============================================================'
-          end if
        end do
 
        if ( found ) then
@@ -498,6 +462,8 @@ contains
           end if
 #endif
        end if
+
+       end if ! use_ats_hydro .or. use_ats_ic
 
        ! Snow balance check
 
@@ -845,6 +811,188 @@ contains
      end associate
 
    end subroutine ColWaterBalanceCheck
+
+  !-----------------------------------------------------------------------
+  subroutine ATSColWaterBalanceReport(bounds, nstep, forc_rain_col, forc_snow_col, &
+       atm2lnd_vars, soilhydrology_vars)
+    !
+    ! !DESCRIPTION:
+    ! ELM-ATS water balance check, collective over mpicom.  Warns about each
+    ! task's largest error above 1e-7 mm, writes water balance summaries per
+    ! ats_verbosity, and stops if any error exceeds 1e-4 mm after step 2.
+    !
+    ! !USES:
+    use landunit_varcon    , only : istsoil
+    use spmdMod            , only : mpicom, MPI_LOGICAL, MPI_LOR
+    use GatheredLogMod     , only : GatheredLogWrite, GatheredLogFlush, gathered_log_line_len
+    use ATSDebugColumnsMod , only : ColumnGlobalIndex, IsATSDebugColumn
+    !
+    ! !ARGUMENTS:
+    type(bounds_type)        , intent(in) :: bounds
+    integer                  , intent(in) :: nstep
+    real(r8)                 , intent(in) :: forc_rain_col(bounds%begc:)
+    real(r8)                 , intent(in) :: forc_snow_col(bounds%begc:)
+    type(atm2lnd_type)       , intent(in) :: atm2lnd_vars
+    type(soilhydrology_type) , intent(in) :: soilhydrology_vars
+    !
+    ! !LOCAL VARIABLES:
+    integer  :: c, indexc, nwarn, ier
+    real(r8) :: max_err
+    logical  :: summarize, abort_local, abort_any
+    character(len=gathered_log_line_len) :: line
+    !-----------------------------------------------------------------------
+
+    associate(errh2o => col_ws%errh2o)
+
+    ! find the column with the largest error on this task
+    nwarn = 0
+    indexc = -1
+    max_err = 0._r8
+    do c = bounds%begc, bounds%endc
+       if (abs(errh2o(c)) > 1.e-7_r8) then
+          nwarn = nwarn + 1
+          if (abs(errh2o(c)) > max_err) then
+             max_err = abs(errh2o(c))
+             indexc = c
+          end if
+       end if
+    end do
+    abort_local = nwarn > 0 .and. max_err > 1.e-4_r8 .and. nstep > 2
+
+    if (nwarn > 0) then
+       write(line,*) 'WARNING:  water balance error  nstep= ', nstep, &
+            ' column (global)= ', ColumnGlobalIndex(indexc), ' errh2o= ', errh2o(indexc), &
+            ' (', nwarn, ' columns on this task above 1e-7 mm)'
+       call GatheredLogWrite(ColumnGlobalIndex(indexc), line)
+    end if
+
+    ! water balance summaries
+    do c = bounds%begc, bounds%endc
+       summarize = (ats_verbosity >= 1 .and. abs(errh2o(c)) > 1.e-7_r8) .or. &
+            (ats_verbosity >= 2 .and. IsATSDebugColumn(c)) .or. &
+            (abort_local .and. c == indexc)
+       if (summarize .and. col_pp%itype(c) == istsoil) then
+          call WriteATSColWaterBalanceSummary(bounds, c, nstep, forc_rain_col, forc_snow_col, &
+               atm2lnd_vars, soilhydrology_vars)
+       end if
+    end do
+
+    if (abort_local) then
+       write(line,*) 'elm model is stopping: water balance error greater than 1e-4 (mm) in column (global) ', &
+            ColumnGlobalIndex(indexc)
+       call GatheredLogWrite(ColumnGlobalIndex(indexc), line)
+    end if
+
+    call GatheredLogFlush()
+
+    call MPI_Allreduce(abort_local, abort_any, 1, MPI_LOGICAL, MPI_LOR, mpicom, ier)
+    if (abort_local) then
+       call endrun(decomp_index=indexc, elmlevel=namec, msg=errmsg(__FILE__, __LINE__))
+    else if (abort_any) then
+       call endrun(msg='water balance error on another task, see lnd.log '//errmsg(__FILE__, __LINE__))
+    end if
+
+    end associate
+  end subroutine ATSColWaterBalanceReport
+
+  !-----------------------------------------------------------------------
+  subroutine WriteATSColWaterBalanceSummary(bounds, c, nstep, forc_rain_col, forc_snow_col, &
+       atm2lnd_vars, soilhydrology_vars)
+    !
+    ! !DESCRIPTION:
+    ! Buffer the water balance summary of column c.
+    !
+    ! !USES:
+    use GatheredLogMod     , only : GatheredLogWrite, gathered_log_line_len
+    use ATSDebugColumnsMod , only : ColumnGlobalIndex
+    !
+    ! !ARGUMENTS:
+    type(bounds_type)        , intent(in) :: bounds
+    integer                  , intent(in) :: c
+    integer                  , intent(in) :: nstep
+    real(r8)                 , intent(in) :: forc_rain_col(bounds%begc:)
+    real(r8)                 , intent(in) :: forc_snow_col(bounds%begc:)
+    type(atm2lnd_type)       , intent(in) :: atm2lnd_vars
+    type(soilhydrology_type) , intent(in) :: soilhydrology_vars
+    !
+    ! !LOCAL VARIABLES:
+    integer :: key
+    character(len=gathered_log_line_len) :: line
+    !-----------------------------------------------------------------------
+
+    key = ColumnGlobalIndex(c)
+
+    write(line,*) 'ELM+ATS Water Balance Summary (column (global)', key, ', local', c, ')'
+    call GatheredLogWrite(key, line)
+    write(line,*) '============================================================'
+    call GatheredLogWrite(key, line)
+    write(line,*) 'nstep                      = ', nstep
+    call GatheredLogWrite(key, line)
+    write(line,*) 'errh2o                     = ', col_ws%errh2o(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'forc_rain                  = ', forc_rain_col(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'forc_snow                  = ', forc_snow_col(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'endwb                      = ', col_ws%endwb(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '   h2ocan                  = ', col_ws%h2ocan(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '   h2osfc                  = ', col_ws%h2osfc(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '   h2osno                  = ', col_ws%h2osno(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '      snl                  = ', col_pp%snl(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '      frac_sno_eff         = ', col_ws%frac_sno_eff(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '   h2osoi_liq              = ', col_ws%h2osoi_liq_depth_intg(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '   h2osoi_ice              = ', col_ws%h2osoi_ice_depth_intg(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '   wa                      = ', soilhydrology_vars%wa_col(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'begwb                      = ', col_ws%begwb(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_evap_tot              = ', col_wf%qflx_evap_tot(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_irrig                 = ', col_wf%qflx_irrig(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_surf_irrig_col        = ', col_wf%qflx_surf_irrig(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_over_supply_col       = ', col_wf%qflx_over_supply(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_supply                = ', atm2lnd_vars%supply_grc(col_pp%gridcell(c))
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_surf                  = ', col_wf%qflx_surf(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_h2osfc_surf           = ', col_wf%qflx_h2osfc_surf(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_qrgwl                 = ', col_wf%qflx_qrgwl(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_drain                 = ', col_wf%qflx_drain(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_drain_perched         = ', col_wf%qflx_drain_perched(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_flood                 = ', col_wf%qflx_floodc(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_snwcp_ice             = ', col_wf%qflx_snwcp_ice(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_glcice_melt           = ', col_wf%qflx_glcice_melt(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_glcice_frz            = ', col_wf%qflx_glcice_frz(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_lateral               = ', col_wf%qflx_lateral(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'total_plant_stored_h2o_col = ', col_ws%total_plant_stored_h2o(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_h2orof_drain          = ', col_wf%qflx_h2orof_drain(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) 'qflx_ice_runoff_xs         = ', col_wf%qflx_ice_runoff_xs(c)
+    call GatheredLogWrite(key, line)
+    write(line,*) '============================================================'
+    call GatheredLogWrite(key, line)
+  end subroutine WriteATSColWaterBalanceSummary
 
   !-----------------------------------------------------------------------
   subroutine BeginGridWaterBalance(bounds, &
