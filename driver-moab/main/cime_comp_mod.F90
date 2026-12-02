@@ -2048,11 +2048,9 @@ contains
     if (iac_prognostic .and. .not.iac_present) then
        call shr_sys_abort(subname//' ERROR: if prognostic iac must also have iac present')
     endif
-#ifndef CPL_BYPASS
     if ((ice_prognostic .or. ocn_prognostic .or. lnd_prognostic) .and. .not. atm_present) then
        call shr_sys_abort(subname//' ERROR: if prognostic surface model must also have atm present')
     endif
-#endif
     if ((glclnd_present .or. glcocn_present .or. glcice_present) .and. .not.glc_present) then
        call shr_sys_abort(subname//' ERROR: if glcxxx present must also have glc present')
     endif
@@ -3636,12 +3634,10 @@ contains
              cktime = time_estep-time_bstep
              cktime_acc(1) = cktime_acc(1) + cktime
              cktime_cnt(1) = cktime_cnt(1) + 1
-#ifndef CPL_BYPASS
              write(logunit,101) ' tStamp_write: model date = ',ymd,tod, &
                   ' wall clock = ',dstr(1:4),'-',dstr(5:6),'-',dstr(7:8),' ',&
                   tstr(1:2),':',tstr(3:4),':',tstr(5:6), &
                   ' avg dt = ',cktime_acc(1)/cktime_cnt(1),' dt = ',cktime
-#endif
              Time_bstep = mpi_wtime()
              call shr_sys_flush(logunit)
              if(cktime > max_cplstep_time .and. max_cplstep_time > 0.0) then
@@ -3683,7 +3679,7 @@ contains
                   ' :stop at ',force_stop_ymd
           endif
        endif
-#ifndef CPL_BYPASS
+
        if (tod == 0 .or. info_debug > 1 .or. (mod(tod, info_mprof_dt) == 0)) then
 
           !! Report on memory usage
@@ -3771,7 +3767,7 @@ contains
              endif ! iamroot_CPLID
           endif ! info_mprof > 0
        endif ! tod == 0
-#endif
+
        if (info_debug > 1) then
           if (iamroot_CPLID) then
              call seq_infodata_GetData(infodata,nextsw_cday=nextsw_cday)
