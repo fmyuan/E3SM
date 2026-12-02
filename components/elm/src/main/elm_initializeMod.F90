@@ -1149,10 +1149,7 @@ contains
 
 #ifdef USE_ATS_LIB
     if (use_ats) then
-       ! mesh/decomposition consistency check -- must pass whenever ATS is
-       ! present, even for use_ats-only runs (e.g. ELM-native-hydrology
-       ! stages that still decompose onto ATS's mesh via
-       ! domain_decomp_type='ats') that never call em_ats%Init below.
+       ! mesh and decomposition consistency checks
        call EM_ATS_CheckHierarchy(em_ats, filter, get_proc_clumps(), &
             bounds_proc%endc - bounds_proc%begc + 1)
 

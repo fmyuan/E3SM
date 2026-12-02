@@ -436,33 +436,23 @@ module elm_varctl
   !----------------------------------------------------------
   ! ATS external model
   !----------------------------------------------------------
-  ! ATS is present (mesh/decomposition loaded). Implied by use_ats_ic,
-  ! use_ats_hydro, or domain_decomp_type='ats' -- see controlMod.F90.
+  ! ATS mesh and decomposition are loaded
   logical, public :: use_ats        = .false.
   ! ATS for initial water condition only
   logical, public :: use_ats_ic     = .false.
-  ! ELM-ATS coupling verbosity, for ELM output to lnd.log and ATS's global
-  ! verbosity.  Water balance warnings print at every level.
+  ! ELM-ATS coupling verbosity (ELM output to lnd.log, and ATS verbosity)
   !   0: ELM: warnings only                                      ATS: low
   !   1: ELM: + water balance summary of each warning column     ATS: medium
   !   2: ELM: + water balance summary of each debug column       ATS: high
   !   3: ELM: + all ELM-ATS exchanged fields of debug columns    ATS: high
   !   4: ELM: + all per-cell ELM-ATS quantities of debug columns ATS: high
   integer, public :: ats_verbosity  = 0
-  ! Debug columns for ats_verbosity >= 2, as 1-based global gridcell indices
-  ! (ATS surface cell GID + 1); entries <= 0 are unused.
+  ! debug columns as 1-based global gridcell indices (ATS surface GID + 1)
   integer, parameter, public :: max_ats_debug_columns = 100
   integer, public :: ats_debug_columns(max_ats_debug_columns) = -1
-  ! ATS provides per-timestep subsurface/surface hydrology coupling
+  ! ATS provides the subsurface and surface hydrology
   logical, public :: use_ats_hydro  = .false.
-  ! ATS was actually taken through its Init() lifecycle (em_ats%Init() is
-  ! only called when use_ats_ic .or. use_ats_hydro -- see
-  ! elm_initializeMod.F90), so it is safe to call em_ats%Visualize()/
-  ! Checkpoint(). Unlike use_ats, NOT implied by domain_decomp_type='ats'
-  ! alone: that mode only loads ATS's mesh/decomposition for ELM's own
-  ! decomposition matching, without ever running ATS's setup/initialize --
-  ! calling Visualize()/Checkpoint() in that mode would hit an ATS State
-  ! that was never set up (no "cycle" RecordSet, etc.). See controlMod.F90.
+  ! ATS is initialized and run (use_ats_ic .or. use_ats_hydro)
   logical, public :: use_ats_any    = .false.
 
   !----------------------------------------------------------
@@ -559,20 +549,8 @@ module elm_varctl
    character(len=fname_len), public :: co2_file       = ' '    ! co2 file for CPL_BYPASS mode
    character(len=fname_len), public :: aero_file      = ' '    ! aerosol deposition file for CPL_BYPASS mode
    integer,                  public :: metdata_read_buffer_ntimes = -1  ! rolling buffer depth; -1 = read entire record at once
-   ! How CPL_BYPASS temporally disaggregates FSDS from the forcing
-   ! record's cadence down to the model timestep. 'zenith' (default, for
-   ! backward compatibility) reshapes each forcing period using a
-   ! cos(solar zenith angle) ratio (thiscosz/avgcosz), which reconstructs
-   ! a physically-shaped diurnal cycle well when the forcing already
-   ! varies with the sun (e.g. real hourly/3-hourly reanalysis data,
-   ! where each period's average already differs day vs. night), but
-   ! produces large, non-physical spikes and measurable energy
-   ! non-conservation when fed forcing with little/no diurnal contrast
-   ! (e.g. a flat idealized FSDS, or short forcing periods relative to
-   ! how fast zenith angle changes near sunrise/sunset). 'linear' does
-   ! plain linear interpolation between bracketing forcing records
-   ! instead -- no diurnal reshaping, safe for flat/idealized forcing,
-   ! but does not reconstruct sub-period diurnal shape from coarse data.
+   ! CPL_BYPASS FSDS time interpolation: 'zenith' (cosine zenith angle
+   ! reshaping) or 'linear'
    character(len=fname_len), public :: metdata_fsds_interpolant = 'zenith'
 
   !$acc declare create(use_fates)

@@ -1525,11 +1525,7 @@ contains
 
              end if
 
-             ! use_ats_ic: subsurface state was initialized from ATS but
-             ! ELM's own Richards solver is otherwise active (use_ats_hydro
-             ! is false); disable ELM's TOPMODEL/VIC baseflow term itself
-             ! (not just its qflx_drain report) so it doesn't remove water
-             ! from h2osoi_liq/wa without an ATS-side counterpart.
+             ! no ELM baseflow under use_ats_ic
              if (use_ats_ic) rsub_top(c) = 0._r8
 
              ! use analytical expression for aquifer specific yield

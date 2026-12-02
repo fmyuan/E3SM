@@ -645,21 +645,11 @@ contains
           end if
        end if
 
-       ! enforce flag implications for the ATS external model: use_ats_ic,
-       ! use_ats_hydro, and domain_decomp_type='ats' all require the em_ats
-       ! object to exist (created only when use_ats is true), so any of them
-       ! being set implies use_ats. Must run before control_spmd() broadcasts
-       ! use_ats/use_ats_ic/use_ats_hydro below.
+       ! use_ats_ic, use_ats_hydro, and domain_decomp_type='ats' imply use_ats
        if (use_ats_ic .or. use_ats_hydro .or. trim(domain_decomp_type) == 'ats') then
           use_ats = .true.
        end if
 
-       ! use_ats_any: ATS was actually taken through its Init() lifecycle,
-       ! so it is safe to call em_ats%Visualize()/Checkpoint(). Mirrors
-       ! exactly the condition gating the em_ats%Init() call in
-       ! elm_initializeMod.F90 -- deliberately narrower than use_ats above,
-       ! since domain_decomp_type='ats' alone (mesh/decomposition only,
-       ! no coupling) never calls em_ats%Init().
        if (use_ats_ic .or. use_ats_hydro) then
           use_ats_any = .true.
        end if

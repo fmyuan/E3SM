@@ -142,9 +142,7 @@ contains
 #ifndef _OPENACC
 #endif
 
-      ! Drainage is called even under use_ats_hydro: it handles the ATS case
-      ! internally, and it is also where qflx_qrgwl etc. get set for soil
-      ! columns (skipping it leaves them at spval, failing the balance check).
+      ! also called under use_ats_hydro, which it handles internally
       call Drainage(bounds, num_hydrologyc, filter_hydrologyc, &
            num_urbanc, filter_urbanc,&
            soilhydrology_vars, soilstate_vars, ocn2lnd_vars, dtime)

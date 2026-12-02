@@ -38,11 +38,7 @@ module atm2lndType
   type, public :: atm2lnd_type
       !DMR additions for CPL_BYPASS option
 #ifdef CPL_BYPASS
-      ! Meteorological input buffer: (variable, unique source column, page-relative time).
-      ! Column dimension is sized to the number of distinct (zone, file-row) pairs actually
-      ! referenced by this rank's gridcells (ncols_needed), not one slot per gridcell --
-      ! most gridcells share a source column with many others. See column_index below for
-      ! the per-gridcell -> column lookup used at the point of use, every timestep.
+      ! Meteorological input buffer: (variable, unique source column, page-relative time)
       integer*2, pointer :: atm_input                  (:,:,:) => null()  !(1:14, 1:ncols_needed, 1:page_ntimes) -- page-relative time, see page_start/page_first_part
       integer, pointer  :: loaded_bypassdata                   => null()
       real(r8), pointer :: add_offsets                     (:) => null()  !offsets for compressed met drivers, per variable
@@ -53,9 +49,7 @@ module atm2lndType
       real(r8), pointer :: var_offset                  (:,:,:) => null()  !correction offset for grid->site driver met (monthly)
       real(r8), pointer :: var_mult                    (:,:,:) => null()  !correction factor for grid->site driver met (monthly)
 
-      ! Shared dataset time axis: every variable in a CPL_BYPASS dataset shares one DTIME
-      ! record axis (verified at setup -- see validateSharedTimeAxis in lnd_import_export.F90).
-      ! These are dataset-scoped scalars, not per-variable/per-gridcell arrays.
+      ! Time axis shared by all variables of the CPL_BYPASS dataset
       real(r8), pointer :: dtime_ref_day0                      => null()  !DTIME=0 expressed as fractional days since 0000-01-01 (noleap)
       integer,  pointer :: dtime_ref_year                      => null()  !calendar year of DTIME's CF reference date
       real(r8), pointer :: timeres                             => null()  !time resolution of driver met (hours), shared across variables
@@ -66,13 +60,9 @@ module atm2lndType
       real(r8), pointer :: interp_wt1                          => null()  !current interpolation weight on tindex(1), shared across variables
       real(r8), pointer :: interp_wt2                          => null()  !current interpolation weight on tindex(2), shared across variables
 
-      ! Rolling page (buffer) bounds: absolute record indices [page_start, page_end]
-      ! currently held in atm_input. Pages overlap by one time slice so interpolation
-      ! never needs a second read. For const_climate_hist spinup, the page that straddles
-      ! the record boundary wraps modulo timelen_spinup, reading both tail (indices
-      ! page_start..timelen_spinup, buffer offsets 1..page_first_part) and head
-      ! (indices 1..page_end, buffer offsets page_first_part+1..page_ntimes) in one
-      ! load -- page_first_part == page_ntimes (no wrap) for a non-wrapped page.
+      ! Record indices [page_start, page_end] currently held in atm_input. A page that
+      ! wraps (const_climate_hist) holds page_start..timelen_spinup in its first
+      ! page_first_part slots, then 1..page_end.
       integer,  pointer :: page_start                          => null()
       integer,  pointer :: page_end                             => null()
       integer,  pointer :: page_first_part                      => null()  !buffer offset count belonging to [page_start, record_len]
@@ -93,14 +83,10 @@ module atm2lndType
       real(r8), pointer ::  ndep2                      (:,:,:) => null()
       real(r8), pointer ::  aerodata                 (:,:,:,:) => null()
 
-      ! Per-gridcell spatial mapping into atm_input's unique-column dimension, replacing
-      ! the old gtoget_saved/ztoget_saved pair with one flat index computed once at setup
-      ! (nearest-neighbor lookup into zone_mappings.txt) and static for the run.
+      ! Per-gridcell index into atm_input's column dimension
       integer,  pointer :: column_index                    (:) => null()  !(begg:endg) index into atm_input's column dimension
       integer :: ncols_needed = 0  ! number of distinct (zone, file-row) columns loaded into atm_input
-      ! Compact per-column (not per-gridcell) file-row/zone, one entry per unique
-      ! atm_input column -- companion to column_index, used by loadCplBypassPage on
-      ! every (re)load without needing to re-derive uniqueness from begg:endg gridcells.
+      ! File row and zone of each atm_input column
       integer,  pointer :: col_gtoget                      (:) => null()  !(1:ncols_needed)
       integer,  pointer :: col_ztoget                      (:) => null()  !(1:ncols_needed)
 #endif
@@ -254,9 +240,7 @@ contains
 
     !DMR - variables added for CPL_BYPASS option
 #ifdef CPL_BYPASS
-    ! atm_input is allocated later, once ncols_needed and the page depth are known
-    ! (see setupCplBypassDataset in lnd_import_export.F90) -- not here, since both
-    ! depend on the zone-mapping file and the dataset's own record length.
+    ! atm_input is allocated in cpl_bypass_setup_dataset
     allocate(this%metsource                                )        ; this%metsource                           = ival_int
     allocate(this%loaded_bypassdata                        )        ; this%loaded_bypassdata                   = 0
     allocate(this%add_offsets                        (1:14))        ; this%add_offsets                   (:)   = 0.0_r8
@@ -295,8 +279,7 @@ contains
     allocate(this%aerodata                   (14,144,96,14))        ; this%aerodata                (:,:,:,:)   = ival
 
     allocate(this%column_index               (begg:endg)   )        ; this%column_index                  (:)   = 0
-    ! col_gtoget/col_ztoget are sized to the gridcell count as a safe upper bound
-    ! (ncols_needed <= endg-begg+1); only indices 1:ncols_needed are ever populated.
+    ! sized by the gridcell count, an upper bound on ncols_needed
     allocate(this%col_gtoget                 (1:endg-begg+1))       ; this%col_gtoget                    (:)   = 0
     allocate(this%col_ztoget                 (1:endg-begg+1))       ; this%col_ztoget                    (:)   = 0
     !END DMR

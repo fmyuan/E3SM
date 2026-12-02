@@ -199,13 +199,8 @@ contains
        this%debug_col(i) = IsATSDebugColumn(this%col_filter(i))
     end do
 
-    ! this%ncolumns/col_filter/pft_filter/nlevgrnd are set, and mesh
-    ! consistency (CheckHierarchy/CheckMesh) verified, by the caller before
-    ! Init is invoked -- see elm_initializeMod.F90's initialize3(), which
-    ! runs those checks under use_ats alone (they must also pass for
-    ! use_ats-only runs, e.g. ELM-native-hydrology stages that still need to
-    ! decompose onto ATS's mesh), separately from this Init call, which is
-    ! gated on use_ats_ic .or. use_ats_hydro.
+    ! ncolumns, filters, and nlevgrnd are set, and the mesh checked, in
+    ! initialize3 before this is called
 
     ! ATS setup
     call ats_setup(this%ats)
@@ -360,10 +355,7 @@ contains
     call EM_ATS_SetField_ScalarMultiply(this, "potential evaporation [mm/s]", ats_var_id%POTENTIAL_EVAPORATION, &
          col_wf%qflx_gross_evap_soil, 1.e-3_r8)
     
-    ! call advance -- vis/checkpoint are no longer bundled into advance()
-    ! itself (they happen between, not during, timesteps); see
-    ! EM_ATS_Visualize()/EM_ATS_Checkpoint() below, called from elm_driver.F90
-    ! on ELM's own history/restart write cadence.
+    ! call advance
     if (this%verbosity >= 3 .and. masterproc) then
        write(iulog,*) "CALLING ats_advance"
        call shr_sys_flush(iulog)
@@ -388,11 +380,7 @@ contains
 
 
   !------------------------------------------------------------------------
-  ! Write ATS visualization output for the current state.  Called from
-  ! elm_driver.F90 whenever ELM itself is about to write a history file,
-  ! so ATS's own vis output stays aligned with ELM's write cadence -- not
-  ! bundled into EM_ATS_Advance(), since vis logically happens between
-  ! (not during) timesteps.
+  ! Write ATS visualization output for the current state.
   subroutine EM_ATS_Visualize(this)
     implicit none
     class(em_ats_type) :: this
@@ -402,11 +390,7 @@ contains
 
 
   !------------------------------------------------------------------------
-  ! Write an ATS checkpoint/restart file for the current state.  Called from
-  ! elm_driver.F90 whenever ELM itself is about to write a restart file, so
-  ! ATS's restart stays synchronized with ELM's own -- ELM controls
-  ! checkpointing (see the "no checkpoint sublist" comment in
-  ! ELM_ATSDriver::parseParameterList()), not ATS's own XML schedule.
+  ! Write an ATS checkpoint file for the current state.
   subroutine EM_ATS_Checkpoint(this)
     implicit none
     class(em_ats_type) :: this

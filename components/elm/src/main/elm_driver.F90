@@ -1480,16 +1480,7 @@ contains
             soilstate_vars%bsw_col(bounds_proc%begc:bounds_proc%endc, 1:),    &
             soilstate_vars%hksat_col(bounds_proc%begc:bounds_proc%endc, 1:))
 
-       ! Keep ATS's own visualization output aligned with ELM's h0 history
-       ! writes -- tape(1) is h0.  Finer-grained control (e.g. triggering on
-       ! whichever tape actually contains water-state fields, if any) is a
-       ! future improvement; for now the user can still restrict/expand
-       ! ATS's own dump schedule via the "visualization" list in its XML.
-       ! Gated on use_ats_any (not use_ats): use_ats alone (e.g.
-       ! domain_decomp_type='ats' for mesh/decomposition matching only,
-       ! without use_ats_ic/use_ats_hydro) never actually runs em_ats%Init(),
-       ! so ATS's State is never set up -- calling Visualize()/Checkpoint()
-       ! in that case would hit a State with no "cycle" RecordSet at all.
+       ! ATS visualization is written with ELM's h0 history (tape 1)
 #ifdef USE_ATS_LIB
        if (use_ats_any .and. tape(1)%is_endhist) then
           call em_ats%Visualize()
@@ -1517,11 +1508,7 @@ contains
          !----------------------------------------------
 
 #ifdef USE_ATS_LIB
-          ! ELM controls checkpointing (see the "no checkpoint sublist"
-          ! comment in ELM_ATSDriver::parseParameterList()) -- ATS's own
-          ! restart is written here, in lockstep with ELM's, rather than on
-          ! any independent schedule of its own. Gated on use_ats_any, not
-          ! use_ats -- see the Visualize() comment above.
+          ! ATS checkpoints are written with ELM's restarts
           if (use_ats_any) call em_ats%Checkpoint()
 #endif
 

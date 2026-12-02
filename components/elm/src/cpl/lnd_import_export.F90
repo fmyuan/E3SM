@@ -21,18 +21,10 @@ module lnd_import_export
   implicit none
   !===============================================================================
 
-  ! Constants to compute vapor pressure over water/ice (shared by several
-  ! routines below), and Kelvin<->Celsius helper -- module-scope statement
-  ! functions can't be used outside the routine that declares them in
-  ! Fortran, so these are ordinary functions instead.
-
 contains
 
   !===============================================================================
   ! Kelvin -> bounded Celsius; and saturation vapor pressure over water/ice (Pa).
-  ! Pulled out of lnd_import's local statement functions so both
-  ! lnd_import_cpl_bypass and lnd_import_coupler (and the shared downstream
-  ! helper) can use them without duplicating the coefficient tables.
   !===============================================================================
   pure function tdc(t)
     use shr_const_mod, only: SHR_CONST_TKFRZ
@@ -62,11 +54,8 @@ contains
   end function esati
 
   !===============================================================================
-  ! lnd_import: dispatcher. Keeps the historical public signature so both
-  ! lnd_comp_mct.F90 call sites (HAVE_MOAB vs. MCT -- an axis unrelated to
-  ! CPL_BYPASS vs. coupler) are untouched. Under CPL_BYPASS, forcing is read
-  ! from files and x2l is unused for meteorology; otherwise forcing comes
-  ! from the coupler's x2l array directly.
+  ! lnd_import: reads forcing from files under CPL_BYPASS, otherwise from the
+  ! coupler's x2l.
   !===============================================================================
   subroutine lnd_import( bounds, x2l, atm2lnd_vars, glc2lnd_vars, ocn2lnd_vars, lnd2atm_vars, iac2lnd_vars)
     !
@@ -90,21 +79,9 @@ contains
 
 #ifdef CPL_BYPASS
   !===============================================================================
-  ! lnd_import_cpl_bypass: meteorological forcing read directly from NetCDF
-  ! files on disk, bypassing the CIME coupler. x2l is still accepted (and used
-  ! for the small number of non-meteorological fields -- flood/runoff/ocean/
-  ! ice/glc/iac -- that always arrive via the coupler even in CPL_BYPASS runs)
-  ! but is not used for meteorology.
-  !
-  ! Design (see docs/coupler_bypass.md and this file's git history for the
-  ! rationale): every variable in a CPL_BYPASS dataset shares one DTIME time
-  ! axis (validated once at setup, not assumed). Time indices/interpolation
-  ! weights are computed once per timestep, not per gridcell or per variable.
-  ! The in-memory page buffer (atm2lnd_vars%atm_input) is sized by the number
-  ! of *distinct* source columns actually referenced by this rank's
-  ! gridcells, not one slot per gridcell -- the spatial remap from unique
-  ! columns to per-gridcell forc_*_grc values happens fresh every timestep,
-  ! not at page-read time.
+  ! lnd_import_cpl_bypass: meteorological forcing read from NetCDF files.
+  ! x2l is used only for the non-meteorological fields (flood, runoff, ocean,
+  ! ice, glc, iac).
   !===============================================================================
   subroutine lnd_import_cpl_bypass( bounds, x2l, atm2lnd_vars, glc2lnd_vars, ocn2lnd_vars, lnd2atm_vars, iac2lnd_vars)
     !
@@ -329,30 +306,17 @@ contains
         end if
       end do
 
-      ! Build the unique-column map: atm2lnd_vars%column_index(g) indexes
-      ! directly into atm_input's compact column dimension, replacing the
-      ! old gtoget_saved/ztoget_saved pair. Each distinct (zone, file-row)
-      ! pair referenced by any local gridcell gets exactly one column slot.
+      ! map each gridcell to a unique (zone, file-row) column of atm_input
       call cpl_bypass_build_column_index(bounds, atm2lnd_vars, gtoget_all, ztoget_all)
 
-      ! Needs a real zone (atm2lnd_vars%col_ztoget(1), just resolved above by
-      ! cpl_bypass_build_column_index) to open the right per-zone file and read
-      ! start/end year directly from it where the dataset supports that --
-      ! never a hard-coded zone, since datasets like this rank's GSWP3
-      ! Oakharbor extraction may not even have a zone 1 file on disk.
+      ! uses a zone resolved above to read start/end years from its file
       call cpl_bypass_setup_year_defaults(atm2lnd_vars, use_livneh, use_daymet, metdata_bypass, &
                                        metsource_str, atm2lnd_vars%col_ztoget(1), &
                                        nyears_spinup, nyears_trans)
 
       atm2lnd_vars%page_ntimes = metdata_read_buffer_ntimes
 
-      ! One-time dataset setup: opens each variable's file, reads DTIME's
-      ! CF units/spacing/length, validates all variables share one time
-      ! axis, and does the initial page load. yr/mon/day/tod/dtime are
-      ! passed in (already carrying the nstep==0 bootstrap correction
-      ! applied above) rather than re-read via get_curr_date here, so the
-      ! very first call's initial tindex/page load agrees with every
-      ! subsequent per-timestep call's cpl_bypass_update_tindex.
+      ! dataset setup, using the corrected clock from above
       call cpl_bypass_setup_dataset(bounds, atm2lnd_vars, met_nvars, metvars, &
                                   metsource_str, use_livneh, use_daymet, &
                                   yr, mon, day, tod, dtime)
@@ -388,10 +352,7 @@ contains
               endi_site   = (min(atm2lnd_vars%endyear_met_trans,nint(site_metdata(5,1))) - &
                                    atm2lnd_vars%startyear_met+1)*(365*nint(24./atm2lnd_vars%timeres))
             end if
-            ! This bias-correction scan needs a multi-year range [starti_site,
-            ! endi_site] that is normally far larger than the rolling page
-            ! buffer -- read it directly from file rather than through
-            ! atm2lnd_vars%atm_input (which only holds the current page).
+            ! the bias-correction range is longer than a page, so read it from file
             call cpl_bypass_read_range(atm2lnd_vars, metvars(v), metsource_str, use_livneh, use_daymet, &
                                      atm2lnd_vars%col_ztoget(col), atm2lnd_vars%col_gtoget(col), &
                                      starti_site, endi_site, site_range_buf)
@@ -463,9 +424,7 @@ contains
     end do
 
     !=========================================================================
-    ! Shared time axis: compute the current bracketing record indices and
-    ! interpolation weights ONCE, before any gridcell loop -- every variable
-    ! in the dataset shares this same axis (validated at setup).
+    ! time indices and interpolation weights, shared by all variables and gridcells
     !=========================================================================
     call cpl_bypass_update_tindex(atm2lnd_vars, yr, mon, day, tod, dtime, const_climate_hist)
 
@@ -482,12 +441,7 @@ contains
        i = 1 + (g - bounds%begg)
        col = atm2lnd_vars%column_index(g)
 
-        ! wt1/wt2 start from the shared interpolation weight every gridcell
-        ! (all variables share one time axis), then individual slots (wt2(4)
-        ! for shortwave zenith reshaping, wt1(1)/wt2(1) for fire/aerosol/CO2,
-        ! wt2(8:10) for metsource==5) get overwritten below within this same
-        ! iteration -- reset fresh each gridcell so no iteration inherits a
-        ! stale override from the previous one.
+        ! start from the shared weights; some entries are overridden below
         wt1 = atm2lnd_vars%interp_wt1
         wt2 = atm2lnd_vars%interp_wt2
 
@@ -537,9 +491,7 @@ contains
             atm2lnd_vars%forc_lwrad_not_downscaled_grc(g) = ea * SHR_CONST_STEBOL * tbot**4
         end if
 
-        !Shortwave radiation (cosine zenith angle interpolation, or plain
-        !linear interpolation between forcing records -- see
-        !metdata_fsds_interpolant).
+        ! Shortwave radiation (see metdata_fsds_interpolant)
         if (trim(metdata_fsds_interpolant) == 'linear') then
           wt2(4) = 1.0_r8
         else
@@ -1120,8 +1072,7 @@ contains
 
   !===============================================================================
   ! cpl_bypass_setup_metsource: parse metdata_type into the integer metsource code
-  ! and the livneh/daymet regional-override flags. Filename-construction
-  ! detail only -- never used to infer time metadata (see cpl_bypass_setup_dataset).
+  ! and the livneh/daymet flags.
   !===============================================================================
   subroutine cpl_bypass_setup_metsource(atm2lnd_vars, metdata_type, metsource_str, use_livneh, use_daymet)
     type(atm2lnd_type), intent(inout) :: atm2lnd_vars
@@ -1168,11 +1119,7 @@ contains
   end subroutine cpl_bypass_setup_metsource
 
   !===============================================================================
-  ! cpl_bypass_setup_varnames: variable name list per metsource. Every metsource
-  ! shares the same 7-variable layout (TBOT, PSRF, QBOT/RH, FSDS, PRECTmms,
-  ! WIND, FLDS) except metsource==5 ('cpl'), which provides a genuinely
-  ! different 14-variable set (radiative-band decomposition, split
-  ! convective/large-scale precip phase, vector wind U/V).
+  ! cpl_bypass_setup_varnames: variable names for each metsource.
   !===============================================================================
   subroutine cpl_bypass_setup_varnames(atm2lnd_vars, metvars, met_nvars)
     type(atm2lnd_type), intent(in)  :: atm2lnd_vars
@@ -1200,19 +1147,9 @@ contains
   end subroutine cpl_bypass_setup_varnames
 
   !===============================================================================
-  ! cpl_bypass_setup_year_defaults: per-source calendar-year metadata.
-  ! Where a dataset provides no start_year/end_year variables (GSWP3;
-  ! CRUNCEP/Princeton/ERA5 still fall back to a hard-coded table below --
-  ! no such data ships in this repo's inputdata to fix against), the real
-  ! start year is instead read from the file's own DTIME:units CF string
-  ! (e.g. "Days since 1901-01-01 00:00"), and the end year derived from
-  ! DTIME's last value -- never hard-coded, since a dataset's actual
-  ! coverage (e.g. a site-specific GSWP3 extraction) need not match the
-  ! nominal "1901-2014" full record implied by the filename convention.
-  ! site/atssubdaily read an explicit start_year/end_year pair directly
-  ! instead, since those formats provide one.
-  ! This is otherwise filename-adjacent bookkeeping only -- cpl_bypass_setup_dataset
-  ! still always reads the true record length/resolution from DTIME itself.
+  ! cpl_bypass_setup_year_defaults: start and end years of the forcing record.
+  ! site/atssubdaily read start_year/end_year; GSWP3 derives them from DTIME;
+  ! other sources use a hard-coded table.
   !===============================================================================
   subroutine cpl_bypass_setup_year_defaults(atm2lnd_vars, use_livneh, use_daymet, metdata_bypass, &
                                          metsource_str, ztoget, nyears_spinup, nyears_trans)
@@ -1250,14 +1187,7 @@ contains
     else if (atm2lnd_vars%metsource == 3) then
       atm2lnd_vars%endyear_met_trans = 2012
     else if (atm2lnd_vars%metsource == 4) then
-      ! Read the real start/end year from GSWP3's own DTIME axis instead of
-      ! assuming the nominal "1901-2014" full record -- a site extraction
-      ! (e.g. this rank's Oakharbor single-column pull) can cover a
-      ! different, possibly shorter or offset, span. shr_string_parseCFtunit
-      ! (CIME's share/ CF-time-units parser, already used elsewhere in ELM,
-      ! e.g. SatellitePhenologyMod) handles the full CF units grammar
-      ! (optional time-of-day/timezone, arbitrary whitespace) instead of
-      ! hand-parsing the string here.
+      ! start year from DTIME:units, end year from DTIME's range
       metdata_fname = cpl_bypass_filename(atm2lnd_vars, 'TBOT', metsource_str, use_livneh, use_daymet, ztoget)
       ierr = nf90_open(trim(metdata_bypass) // '/' // trim(metdata_fname), nf90_nowrite, ncid)
       if (ierr .ne. 0) call endrun(msg=' ERROR: cpl_bypass_setup_year_defaults: '// &
@@ -1270,24 +1200,13 @@ contains
       ierr = nf90_get_var(ncid, varid, dtime_last, (/dtime_len/))
       ierr = nf90_close(ncid)
 
-      ! shr_string_parseCFtunit matches lowercase 'days '/' since ' only --
-      ! this dataset's DTIME:units is capitalized ("Days since ..."), so
-      ! normalize case first rather than duplicating its parsing logic.
+      ! shr_string_parseCFtunit expects lowercase units
       call shr_string_parseCFtunit(shr_string_toLower(dtime_units), dtime_unit_name, dtime_bdate, dtime_bsec)
       this_startyear = dtime_bdate / 10000
 
-      ! Add the whole years spanned by DTIME's range to get the end year
-      ! (DTIME is days-since-start; integer division by 365 is exact enough
-      ! for this record-selection purpose -- precise dates/leap-days are
-      ! handled elsewhere via DTIME's values directly, not through
-      ! startyear_met/endyear_met_trans).
       atm2lnd_vars%startyear_met      = this_startyear
       atm2lnd_vars%endyear_met_trans  = this_startyear + int((dtime_last - dtime_first) / 365._r8)
-      ! Preserve the pre-existing behavior of always spinup-cycling through
-      ! the record's first 20 years (module default endyear_met_spinup=1920
-      ! previously did this only because startyear_met also defaulted to
-      ! 1901) -- now relative to the real start year, clamped to the actual
-      ! record length in case a dataset covers less than 20 years.
+      ! spinup cycles over the first 20 years of the record
       atm2lnd_vars%endyear_met_spinup = min(this_startyear + 19, atm2lnd_vars%endyear_met_trans)
     else if (atm2lnd_vars%metsource == 5) then
       atm2lnd_vars%startyear_met      = 566
@@ -1320,8 +1239,7 @@ contains
   end subroutine cpl_bypass_setup_year_defaults
 
   !===============================================================================
-  ! cpl_bypass_filename: filename-construction only, per metsource. Used solely
-  ! to locate a file on disk -- never a source of time metadata.
+  ! cpl_bypass_filename: forcing filename for a variable and zone.
   !===============================================================================
   function cpl_bypass_filename(atm2lnd_vars, metvar, metsource_str, use_livneh, use_daymet, ztoget) result(fname)
     type(atm2lnd_type), intent(in) :: atm2lnd_vars
@@ -1367,11 +1285,9 @@ contains
   end function cpl_bypass_filename
 
   !===============================================================================
-  ! cpl_bypass_build_column_index: assign each local gridcell a flat index into atm_input's
-  ! compact column dimension. Distinct local gridcells that share the same
-  ! (zone, file-row) pair get the same column index -- computed once at setup,
-  ! static for the run (per the design discussion: nothing about paging or
-  ! spinup wrapping requires recomputing this later).
+  ! cpl_bypass_build_column_index: assign each local gridcell an index into
+  ! atm_input's column dimension; gridcells with the same (zone, file-row) share
+  ! a column.
   !===============================================================================
   subroutine cpl_bypass_build_column_index(bounds, atm2lnd_vars, gtoget_all, ztoget_all)
     type(bounds_type),  intent(in)    :: bounds
@@ -1393,9 +1309,6 @@ contains
       if (atm2lnd_vars%column_index(g) == 0) then
         ncols = ncols + 1
         atm2lnd_vars%column_index(g) = ncols
-        ! Record this new column's (zone, file-row) once -- cpl_bypass_load_page
-        ! reads col_gtoget/col_ztoget on every (re)load rather than re-deriving
-        ! uniqueness from begg:endg gridcells each time.
         atm2lnd_vars%col_gtoget(ncols) = gtoget_all(g)
         atm2lnd_vars%col_ztoget(ncols) = ztoget_all(g)
       end if
@@ -1404,11 +1317,8 @@ contains
   end subroutine cpl_bypass_build_column_index
 
   !===============================================================================
-  ! cpl_bypass_setup_dataset: one-time dataset setup. Opens each variable's file
-  ! (for each unique zone), reads DTIME's CF units/spacing/length ONCE from
-  ! the first variable/zone opened, and validates every other variable's file
-  ! agrees (length and spacing) -- endrun with a clear message on mismatch.
-  ! Then performs the initial page load.
+  ! cpl_bypass_setup_dataset: reads the DTIME axis, checks that all variables
+  ! share it, and loads the first page.
   !===============================================================================
   subroutine cpl_bypass_setup_dataset(bounds, atm2lnd_vars, met_nvars, metvars, &
                                     metsource_str, use_livneh, use_daymet, &
@@ -1421,10 +1331,7 @@ contains
     character(len=20),   intent(in)   :: metvars(14)
     character(len=200),  intent(in)   :: metsource_str
     logical,             intent(in)   :: use_livneh, use_daymet
-    ! yr/mon/day/tod/dtime: the caller's already-bootstrap-corrected clock
-    ! (see the nstep==0 adjustment in lnd_import_cpl_bypass) -- read fresh
-    ! via get_curr_date here instead would disagree with that correction on
-    ! the very first call and could compute a negative eval_hr.
+    ! yr/mon/day/tod/dtime: the caller's clock, corrected for nstep == 0
     integer,             intent(in)   :: yr, mon, day, tod, dtime
 
     character(len=*), parameter :: sub = 'cpl_bypass_setup_dataset'
@@ -1436,12 +1343,7 @@ contains
 
     nyears_spinup = atm2lnd_vars%endyear_met_spinup - atm2lnd_vars%startyear_met + 1
 
-    ! Open each variable's file once per unique column (cpl_bypass_build_column_index has
-    ! already reduced this rank's gridcells down to their distinct source
-    ! columns, in col_ztoget/col_gtoget) to establish and validate the shared
-    ! DTIME time axis. Reading metadata per-column rather than per-gridcell
-    ! avoids reopening the same file redundantly for every gridcell that maps
-    ! to it.
+    ! read the time axis of each variable, once per unique column
     do v = 1, met_nvars
       do col = 1, atm2lnd_vars%ncols_needed
         metdata_fname = cpl_bypass_filename(atm2lnd_vars, metvars(v), metsource_str, use_livneh, use_daymet, &
@@ -1491,9 +1393,7 @@ contains
         atm2lnd_vars%page_ntimes = atm2lnd_vars%timelen_spinup
       end if
     else if (atm2lnd_vars%page_ntimes .lt. 2) then
-      ! A page must hold at least tindex(1) and tindex(2) (the one-slice
-      ! overlap the paging design requires) -- a depth of 1 would leave no
-      ! room for the bracketing "next" record.
+      ! a page must hold both bracketing records
       call endrun(msg=' ERROR: '//sub//': metdata_read_buffer_ntimes must be -1 (whole record)'// &
                       ' or >= 2 (a page must hold both bracketing time records).')
     end if
@@ -1506,26 +1406,11 @@ contains
   end subroutine cpl_bypass_setup_dataset
 
   !===============================================================================
-  ! cpl_bypass_update_tindex: compute the current bracketing absolute record
-  ! indices tindex(1:2) and interpolation weights ONCE per timestep, shared
-  ! across all variables (they share one time axis) and all gridcells (the
-  ! shared clock doesn't depend on gridcell).
+  ! cpl_bypass_update_tindex: the bracketing record indices tindex(1:2) and
+  ! interpolation weights for this timestep.
   !
-  ! Definition (same for every variable, independent of how that variable's
-  ! interpolant uses it downstream): the query time query_hr always refers to
-  ! the END of the current ELM step, i.e. [elm_step_start, query_hr]. The
-  ! evaluation time eval_hr = query_hr - elm_dt/2 (the ELM step's midpoint)
-  ! is used for bracketing -- this applies uniformly to both interpolants,
-  ! not just the linear one. The data's own dt is always >= elm_dt, so
-  ! eval_hr is always bracketed by the data interval it falls in: tindex(1)
-  ! ("previous") is the last data slice whose time is < eval_hr, and
-  ! tindex(2) ("next") is the first data slice whose time is >= eval_hr --
-  ! an exact match is treated as "next" (right-continuous convention). This
-  ! single bracket supports both a linear interpolant (wt1/wt2 blend between
-  ! the two) and a step/right-continuous-piecewise-constant interpolant
-  ! (which just uses tindex(2)'s value outright, wt2=1) -- record selection
-  ! never differs by field, only how the two records (and their weights)
-  ! are combined downstream.
+  ! Records bracket the midpoint of the ELM step, eval_hr. tindex(2) is the first
+  ! record at or after eval_hr, tindex(1) the one before it.
   !===============================================================================
   subroutine cpl_bypass_update_tindex(atm2lnd_vars, yr, mon, day, tod, dtime, const_climate_hist)
     type(atm2lnd_type), intent(inout) :: atm2lnd_vars
@@ -1543,22 +1428,11 @@ contains
              + real(tod, r8) / 3600._r8
     eval_hr = query_hr - real(dtime, r8) / 3600._r8 / 2._r8
 
-    ! Record k (1-based) is stored at time (k-1)*timeres. "next" is the first
-    ! record whose time >= eval_hr (an exact match counts as "next", per the
-    ! right-continuous convention); "previous" is the record immediately
-    ! before it, so eval_hr is always in (previous_time, next_time].
+    ! record k is at time (k-1)*timeres
     atm2lnd_vars%tindex(2) = ceiling(eval_hr / atm2lnd_vars%timeres) + 1
     atm2lnd_vars%tindex(1) = atm2lnd_vars%tindex(2) - 1
 
-    ! Linear-interpolant weight: how far eval_hr sits between tindex(1)'s and
-    ! tindex(2)'s own times, computed from the PRE-WRAP tindex(1) (directly
-    ! consistent with eval_hr's own unwrapped timeline) -- not the wrapped
-    ! absolute record index below, which for a const_climate_hist run whose
-    ! synthetic clock year is far from startyear_met (e.g. spinup year 1
-    ! against a forcing file stamped startyear_met=2009) sits nowhere near
-    ! eval_hr, producing a huge bogus weight instead of one in [0,1]. Step-
-    ! function fields ignore this and use wt2=1 (tindex(2)'s value outright)
-    ! instead -- see lnd_import_cpl_bypass.
+    ! weight from the unwrapped tindex(1), which is on eval_hr's timeline
     record_hr = real(atm2lnd_vars%tindex(1) - 1, r8) * atm2lnd_vars%timeres
     atm2lnd_vars%interp_wt2 = (eval_hr - record_hr) / atm2lnd_vars%timeres
     atm2lnd_vars%interp_wt1 = 1._r8 - atm2lnd_vars%interp_wt2
@@ -1579,12 +1453,8 @@ contains
   end subroutine cpl_bypass_update_tindex
 
   !===============================================================================
-  ! cpl_bypass_buffer_offset: convert an absolute record index (a tindex(1) or tindex(2)
-  ! value) into its offset within the current page's atm_input buffer.
-  ! Handles the spinup-wrap page (page_start > page_end), where the buffer
-  ! holds [page_start .. record_len] in the first page_first_part offsets
-  ! followed by [1 .. page_end] in the remaining offsets -- see
-  ! cpl_bypass_load_page for how the page is populated.
+  ! cpl_bypass_buffer_offset: offset of an absolute record index in the page,
+  ! including a wrapped page.
   !===============================================================================
   pure function cpl_bypass_buffer_offset(atm2lnd_vars, abs_index) result(off)
     type(atm2lnd_type), intent(in) :: atm2lnd_vars
@@ -1595,8 +1465,7 @@ contains
       ! Ordinary, non-wrapped page.
       off = abs_index - atm2lnd_vars%page_start + 1
     else
-      ! Wrapped page: indices >= page_start belong to the first (tail) part;
-      ! indices <= page_end belong to the second (head) part.
+      ! wrapped page: tail part, then head part
       if (abs_index .ge. atm2lnd_vars%page_start) then
         off = abs_index - atm2lnd_vars%page_start + 1
       else
@@ -1606,10 +1475,7 @@ contains
   end function cpl_bypass_buffer_offset
 
   !===============================================================================
-  ! cpl_bypass_index_in_page: true if the given absolute record index is currently
-  ! covered by the page, correctly handling the spinup-wrap case where
-  ! page_start > page_end (the page covers [page_start..record_len] and
-  ! [1..page_end], not a contiguous [page_start..page_end] range).
+  ! cpl_bypass_index_in_page: is the absolute record index in the page?
   !===============================================================================
   pure function cpl_bypass_index_in_page(atm2lnd_vars, abs_index) result(covered)
     type(atm2lnd_type), intent(in) :: atm2lnd_vars
@@ -1624,11 +1490,8 @@ contains
   end function cpl_bypass_index_in_page
 
   !===============================================================================
-  ! cpl_bypass_ensure_page: lazily reload the page if the current bracketing
-  ! indices fall outside [page_start, page_end]. Pages overlap by one time
-  ! slice (page_end of the old page == page_start of the new page's first
-  ! usable interpolation partner) so interpolation across a page boundary
-  ! never needs a second read within one timestep.
+  ! cpl_bypass_ensure_page: reload the page if the bracketing records are not
+  ! both in it.
   !===============================================================================
   subroutine cpl_bypass_ensure_page(bounds, atm2lnd_vars, met_nvars, metvars, metsource_str, &
                                   use_livneh, use_daymet, const_climate_hist)
@@ -1653,17 +1516,10 @@ contains
   end subroutine cpl_bypass_ensure_page
 
   !===============================================================================
-  ! cpl_bypass_load_page: read a page of atm_input starting at absolute record
-  ! index start_tidx, sized atm2lnd_vars%page_ntimes (records), reading only
-  ! the ncols_needed unique (zone, file-row) columns actually referenced by
-  ! this rank's gridcells (atm2lnd_vars%col_gtoget/col_ztoget, populated once
-  ! by cpl_bypass_build_column_index) -- never one read per gridcell.
+  ! cpl_bypass_load_page: read a page of atm_input, starting at record
+  ! start_tidx, for this rank's unique columns.
   !
-  ! For const_climate_hist spinup, if the requested page would run past the
-  ! end of the spinup window, it wraps modulo timelen_spinup: the page reads
-  ! the tail of the record and then the head, in one load, so interpolation
-  ! across the wrap never needs a second reload right at the boundary.
-  ! Pages otherwise overlap the next page's first record by one slice.
+  ! Under const_climate_hist the page wraps to the start of the spinup record.
   !===============================================================================
   subroutine cpl_bypass_load_page(bounds, atm2lnd_vars, met_nvars, metvars, metsource_str, &
                                 use_livneh, use_daymet, start_tidx)
@@ -1688,19 +1544,8 @@ contains
     record_len = merge(atm2lnd_vars%timelen_spinup, atm2lnd_vars%timelen, const_climate_hist)
     nbuf = min(atm2lnd_vars%page_ntimes, record_len)
 
-    ! Spinup wrap: if the requested page runs past the record, it wraps --
-    ! the page holds [start_tidx .. record_len] (buffer offsets 1..first_part)
-    ! followed by [1 .. second_part] (buffer offsets first_part+1..nbuf), so
-    ! page_end < page_start in absolute-record terms in that case. See
-    ! cpl_bypass_buffer_offset() for how callers convert an absolute tindex to a buffer
-    ! offset using page_start/page_first_part/record length. Only const_climate_hist
-    ! actually wraps, though -- a plain transient run has nowhere to wrap TO (the
-    ! record isn't cyclic), so a "whole record" page (page_ntimes==-1, nbuf==timelen)
-    ! starting anywhere but record 1 must clamp nbuf down to what's actually left in
-    ! the file instead of requesting a full-length page starting mid-file, which would
-    ! run nbuf-first_part records past EOF -- an out-of-bounds nf90_get_var whose
-    ! (unchecked) failure previously left atm_input holding uninitialized/garbage
-    ! values for every later timestep of a transient run not starting at record 1.
+    ! Under const_climate_hist a page past the record end wraps to its start;
+    ! otherwise it is truncated at the end of the file.
     first_part  = min(nbuf, record_len - start_tidx + 1)
     second_part = nbuf - first_part
     if (.not. const_climate_hist) then
@@ -1754,12 +1599,8 @@ contains
   end subroutine cpl_bypass_load_page
 
   !===============================================================================
-  ! cpl_bypass_read_range: read one variable/column's raw (still int16-packed)
-  ! values for an arbitrary absolute record range [starti, endi] directly
-  ! from its file. Used by the one-time site-bias-correction setup, which
-  ! needs to scan a multi-year range that is normally far larger than the
-  ! rolling page buffer -- so it reads independently of atm2lnd_vars%atm_input
-  ! rather than assuming the page happens to cover the requested range.
+  ! cpl_bypass_read_range: read the raw (int16-packed) values of one
+  ! variable and column for records [starti, endi], bypassing the page.
   !===============================================================================
   subroutine cpl_bypass_read_range(atm2lnd_vars, metvar, metsource_str, use_livneh, use_daymet, &
                                  ztoget, gtoget, starti_rec, endi_rec, buf)
@@ -1788,10 +1629,8 @@ contains
   end subroutine cpl_bypass_read_range
 
   !===============================================================================
-  ! finalize_forcing_common: downstream logic shared by both lnd_import_cpl_bypass
-  ! and lnd_import_coupler once forc_*_grc (and the CO2 ppmv values) have been
-  ! populated for gridcell g -- CO2 partial pressure conversion, CH4, derived
-  ! humidity/density/wind-speed/solar quantities, and glc/iac coupling.
+  ! finalize_forcing_common: derived forcing for gridcell g, shared by
+  ! lnd_import_cpl_bypass and lnd_import_coupler.
   !===============================================================================
   subroutine finalize_forcing_common(bounds, g, i, x2l, atm2lnd_vars, glc2lnd_vars, iac2lnd_vars, co2_ppmv_val, &
                                     co2_ppmv_prog, co2_ppmv_diag, co2_type_idx, use_c13, forc_rainc, forc_rainl, &
@@ -1893,8 +1732,7 @@ contains
 
 #else
   !===============================================================================
-  ! lnd_import_coupler: forcing taken directly from the CIME coupler's x2l
-  ! array. This is today's non-CPL_BYPASS path, unchanged in substance.
+  ! lnd_import_coupler: forcing from the coupler's x2l.
   !===============================================================================
   subroutine lnd_import_coupler( bounds, x2l, atm2lnd_vars, glc2lnd_vars, ocn2lnd_vars, lnd2atm_vars, iac2lnd_vars)
     use elm_varctl       , only: co2_type, co2_ppmv, use_c13, create_glacier_mec_landunit, use_atm_downscaling_to_topunit
@@ -2083,10 +1921,8 @@ contains
   end subroutine lnd_import_coupler
 
   !===============================================================================
-  ! finalize_forcing_common: downstream logic shared by both lnd_import_cpl_bypass
-  ! and lnd_import_coupler once forc_*_grc (and the CO2 ppmv values) have been
-  ! populated for gridcell g -- CO2 partial pressure conversion, CH4, derived
-  ! humidity/density/wind-speed/solar quantities, and glc/iac coupling.
+  ! finalize_forcing_common: derived forcing for gridcell g, shared by
+  ! lnd_import_cpl_bypass and lnd_import_coupler.
   !===============================================================================
   subroutine finalize_forcing_common(bounds, g, i, x2l, atm2lnd_vars, glc2lnd_vars, iac2lnd_vars, co2_ppmv_val, &
                                     co2_ppmv_prog, co2_ppmv_diag, co2_type_idx, use_c13, forc_rainc, forc_rainl, &

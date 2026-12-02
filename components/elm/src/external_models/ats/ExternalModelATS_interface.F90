@@ -73,9 +73,7 @@ module ExternalModelATS_interface
       type(c_ptr), value :: ats
     end subroutine ats_advance_test
 
-    ! Write visualization/checkpoint output for the current state, between
-    ! (not during) ats_advance() calls -- called whenever ELM itself is
-    ! about to write a history file (visualize) or restart file (checkpoint).
+    ! write visualization or checkpoint output for the current state
     subroutine ats_visualize(ats) bind(C, name="ats_visualize")
       import :: c_ptr
       type(c_ptr), value :: ats
