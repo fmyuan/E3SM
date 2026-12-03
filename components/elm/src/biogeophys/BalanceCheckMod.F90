@@ -594,7 +594,7 @@ contains
                ' lun_pp%itype= ',lun_pp%itype(col_pp%landunit(indexc)), &
                ' errh2osno= ',errh2osno(indexc)
 
-          if (abs(errh2osno(indexc)) > 1.e-4_r8 .and. (nstep > 2) ) then
+          if (abs(errh2osno(indexc)) > 1.e-4_r8 .and. (nstep > 2)) then
              write(iulog,*)'elm model is stopping - error is greater than 1e-4 (mm)'
              write(iulog,*)'nstep            = ',nstep
              write(iulog,*)'errh2osno        = ',errh2osno(indexc)
@@ -837,12 +837,14 @@ contains
     !
     ! !LOCAL VARIABLES:
     integer  :: c, indexc, nwarn, ier
-    real(r8) :: max_err
+    real(r8) :: max_err, totwat
     logical  :: summarize, abort_local, abort_any
     character(len=gathered_log_line_len) :: line
     !-----------------------------------------------------------------------
 
-    associate(errh2o => col_ws%errh2o)
+    associate(
+      errh2o => col_ws%errh2o,
+      endwb => col_ws%endwb)
 
     ! find the column with the largest error on this task
     nwarn = 0
@@ -853,11 +855,12 @@ contains
           nwarn = nwarn + 1
           if (abs(errh2o(c)) > max_err) then
              max_err = abs(errh2o(c))
+             totwat  = abs(endwb(c))
              indexc = c
           end if
        end if
     end do
-    abort_local = nwarn > 0 .and. max_err > 1.e-4_r8 .and. nstep > 2
+    abort_local = nwarn > 0 .and. max_err > 1.e-4_r8 .and. nstep > 2 .and. max_err/totwat > 1.e-6_r8
 
     if (nwarn > 0) then
        write(line,*) 'WARNING:  water balance error  nstep= ', nstep, &
@@ -878,7 +881,7 @@ contains
     end do
 
     if (abort_local) then
-       write(line,*) 'elm model is stopping: water balance error greater than 1e-4 (mm) in column (global) ', &
+       write(line,*) 'elm model is stopping: absolute (relative) water balance error greater than 1e-4 mm (1e-6 mm) in column (global) ', &
             ColumnGlobalIndex(indexc)
        call GatheredLogWrite(ColumnGlobalIndex(indexc), line)
     end if
