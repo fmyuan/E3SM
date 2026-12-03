@@ -881,7 +881,7 @@ contains
     end do
 
     if (abort_local) then
-       write(line,*) 'elm model is stopping: absolute (relative) water balance error greater than 1e-4 mm (1e-6 mm) in column (global) ', &
+       write(line,*) 'elm model is stopping: absolute (relative) water balance error greater than 1e-4 mm (1e-6) in column (global) ', &
             ColumnGlobalIndex(indexc)
        call GatheredLogWrite(ColumnGlobalIndex(indexc), line)
     end if
