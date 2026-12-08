@@ -823,7 +823,7 @@ contains
     !
     ! !USES:
     use landunit_varcon    , only : istsoil
-    use spmdMod            , only : mpicom, MPI_LOGICAL, MPI_LOR
+    use spmdMod            , only : mpicom, MPI_INTEGER, MPI_MAX
     use GatheredLogMod     , only : GatheredLogWrite, GatheredLogFlush, gathered_log_line_len
     use ATSDebugColumnsMod , only : ColumnGlobalIndex, IsATSDebugColumn
     !
@@ -837,19 +837,22 @@ contains
     !
     ! !LOCAL VARIABLES:
     integer  :: c, indexc, nwarn, ier
+    integer  :: abort_local_int, abort_any_int
     real(r8) :: max_err, totwat
     logical  :: summarize, abort_local, abort_any
     character(len=gathered_log_line_len) :: line
     !-----------------------------------------------------------------------
 
-    associate(
-      errh2o => col_ws%errh2o,
-      endwb => col_ws%endwb)
+    associate(                             &
+      errh2o => col_ws%errh2o,             &
+      endwb  => col_ws%endwb               &
+      )
 
     ! find the column with the largest error on this task
     nwarn = 0
     indexc = -1
     max_err = 0._r8
+    totwat = 0._r8
     do c = bounds%begc, bounds%endc
        if (abs(errh2o(c)) > 1.e-7_r8) then
           nwarn = nwarn + 1
@@ -860,7 +863,7 @@ contains
           end if
        end if
     end do
-    abort_local = nwarn > 0 .and. max_err > 1.e-4_r8 .and. nstep > 2 .and. max_err/totwat > 1.e-6_r8
+    abort_local = nwarn > 0 .and. max_err > 1.e-4_r8 .and. nstep > 2 .and. max_err >= 1.e-6_r8*totwat
 
     if (nwarn > 0) then
        write(line,*) 'WARNING:  water balance error  nstep= ', nstep, &
@@ -888,7 +891,11 @@ contains
 
     call GatheredLogFlush()
 
-    call MPI_Allreduce(abort_local, abort_any, 1, MPI_LOGICAL, MPI_LOR, mpicom, ier)
+    ! reduce an integer flag: MPI_LOR on MPI_LOGICAL is not supported by all MPI
+    ! builds (e.g. MPICH 5.0.0b1 asserts in MPIR_Internal_op_dt_check)
+    abort_local_int = merge(1, 0, abort_local)
+    call MPI_Allreduce(abort_local_int, abort_any_int, 1, MPI_INTEGER, MPI_MAX, mpicom, ier)
+    abort_any = abort_any_int > 0
     if (abort_local) then
        call endrun(decomp_index=indexc, elmlevel=namec, msg=errmsg(__FILE__, __LINE__))
     else if (abort_any) then
