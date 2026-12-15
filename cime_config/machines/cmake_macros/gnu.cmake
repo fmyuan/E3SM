@@ -28,6 +28,9 @@ if (compile_threaded)
 endif()
 string(APPEND CMAKE_C_FLAGS_DEBUG " -g -Wall -fcheck=bounds -ffpe-trap=invalid,zero,overflow")
 string(APPEND CMAKE_CXX_FLAGS_DEBUG " -g -Wall")
+#string(APPEND CMAKE_Fortran_FLAGS_DEBUG " -g -O0 -Wall -fbacktrace -fcheck=bounds,pointer -ffpe-trap=invalid,zero,overflow")
+# on some machines, -ffpe-trap=invalid causes moab init error when in debug mode.
+# on mac or gfortran built from clang, -fcheck=bounds causes error in array e.g. array(:,:,1) when in debug mode as well.
 string(APPEND CMAKE_Fortran_FLAGS_DEBUG " -g -O0 -Wall -fbacktrace -fcheck=pointer -ffpe-trap=invalid,zero,overflow")
 string(APPEND CPPDEFS_DEBUG " -DYAKL_DEBUG")
 string(APPEND CMAKE_C_FLAGS_RELEASE " -O")
