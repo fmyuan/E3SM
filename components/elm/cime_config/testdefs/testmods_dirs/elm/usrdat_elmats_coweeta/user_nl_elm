@@ -8,10 +8,14 @@
  check_finidat_year_consistency = .false.
 
 &clm_inparm
+ fsurdat = '$DIN_LOC_ROOT/lnd/clm2/ats/coweeta/coweeta_surfdata.nc'
+ flanduse_timeseries = ' '
  do_budgets = .true.
  use_nofire = .true.
+
  metdata_type = 'atssubdaily'
- metdata_bypass = '$DIN_LOC_ROOT/atm/datm7/atm_forcing.datm7.AORC/cpl_bypass_full'
+ metdata_bypass = '$DIN_LOC_ROOT/lnd/clm2/ats/coweeta/atm_forcing_spinup/'
+ const_climate_hist = .true.
 
  aero_file = '$DIN_LOC_ROOT/atm/cam/chem/trop_mozart_aero/aero/aerosoldep_monthly_1850_mean_1.9x2.5_c090421.nc'
  CO2_file = '$DIN_LOC_ROOT/atm/datm7/CO2/fco2_datm_1765-2007_c100614.nc'
@@ -22,3 +26,7 @@
  stream_fldfilename_popdens = '$DIN_LOC_ROOT/lnd/clm2/firedata/clmforc.Li_2012_hdm_0.5x0.5_AVHRR_simyr1850-2010_c130401.nc'
  stream_fldfilename_ndep = '$DIN_LOC_ROOT/lnd/clm2/ndepdata/fndep_elm_cbgc_exp_simyr1849-2101_1.9x2.5_c190103.nc'
 
+ use_ats = .true.
+ domain_decomp_type = 'ats'
+ ats_inputdir = '$DIN_LOC_ROOT/lnd/clm2/ats/coweeta'
+ ats_inputfile = 'coweeta_stage1a.xml'

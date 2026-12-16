@@ -95,7 +95,7 @@ _TESTS = {
             "SMS_Ly2_P1x1_D.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_oakharbor_column",
             "SMS_Ly2_P1x1.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_oakharbor_transect",
             "SMS_Ly2.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_tempest_transect",
-            #"ERS_Ly10.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_coweeta", #NOT YET
+            "ERS_Vmct_Ld730.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_elmats_coweeta",
             # 4 very basic tests of ELM.
             "SMS_Ly1.ELM_USRDAT.ICB1850CNPRDCTCBC.elm-usrdat_ICB1850CNPRDCTCBCxcol",
             "SMS_Ly2_P1x1.1x1_smallvilleIA.IELMCNCROP.elm-per_crop",
