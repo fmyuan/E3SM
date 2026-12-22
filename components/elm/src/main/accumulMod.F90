@@ -700,6 +700,9 @@ contains
             imissing_value=ispval, ifill_value=huge(1), &
             interpinic_flag='copy', &
             data=accum(nf)%period, readvar=readvar)
+       ! Restart files from runs with dtime > 2 hours may hold a period of 0 for
+       ! hourly averages, which would cause a divide by zero in mod(nstep,period)
+       if (flag == 'read') accum(nf)%period = max(1, accum(nf)%period)
 
     end do
 
